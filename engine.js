@@ -192,7 +192,7 @@ function renderQ() {
   b += `<div class="big ${cl}"><button class="spk" id="say" aria-label="듣기">${I.spk}</button><span>${rb(s.t)}</span></div>${readLine}<p class="read">${esc(s.k)}</p><button class="mic" id="mic" aria-label="말하기">${I.mic}</button><p class="mnote" id="mnote">마이크를 누르고 문장을 따라 말해 보세요</p>`;
  }
  b += `</section><div class="foot" id="foot">${q.y === 'match' ? '<p style="justify-content:center;color:var(--mute)">짝을 다 맞추면 넘어가요</p>' : '<button class="cta" id="check" disabled>확인</button>'}${q.y === 'speak' ? '<button class="ghost" id="skip">지금은 말하기 어려워요</button>' : ''}</div>`;
- view.innerHTML = b; tabs.hidden = true; view.scrollTop = 0;
+ view.innerHTML = b; tabs.hidden = true; view.classList.add('lesson'); view.scrollTop = 0;
  $('quit').onclick = () => { if (L.total) { addSteps(L.right * 10); save(); } L = null; S.tab = 'home'; render(); toast('오늘 걸은 만큼은 기록돼요.'); };
  if ($('say')) $('say').onclick = () => say(s.t);
  if ($('slow')) $('slow').onclick = () => say(s.t, true);
@@ -275,7 +275,7 @@ function endLesson() {
  <div class="stats"><div><b>${L.right}/${L.total}</b><span>맞힌 문제</span></div><div><b>${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}</b><span>걸린 시간</span></div><div><b>+${gain}</b><span>걸음</span></div></div>
  <div class="list ${CO.cls}">${items.map(x => `<div class="row"><button class="spk" data-t="${esc(x.t)}" style="width:38px;height:38px" aria-label="듣기">${I.spk}</button><div>${rb(x.t)}<small>${esc(x.k)}</small></div></div>`).join('')}</div>
  <button class="cta" id="ear">귀로 걷기 · 이어 듣기</button><button class="ghost" id="back">지도로 돌아가기</button></section>`;
- tabs.hidden = true;
+ tabs.hidden = true; view.classList.add('lesson');
  view.querySelectorAll('[data-t]').forEach(b => b.onclick = () => say(b.dataset.t));
  $('ear').onclick = () => { let k = 0; const ss = window.speechSynthesis;
   if (bridge?.speak || !ss) { items.forEach((x, i) => setTimeout(() => say(x.t), i * 3500)); return; }
@@ -295,7 +295,7 @@ function renderPlay() {
  h += '</div>';
  if (line) h += `<div class="picks ${cl}" id="picks"><p>어떻게 대답할까요?</p>${line.o.map((o, i) => `<button class="opt" data-i="${i}">${rb(o[0])}</button>`).join('')}</div>`;
  else h += `<div class="picks"><div style="display:flex;gap:12px;align-items:center"><div class="pop" style="width:64px;flex:none">${gyul('happy')}</div><div><b>${esc(pl.title)} 완료</b><br><small style="color:var(--mute)">대화 문장은 복습에도 들어가요.</small></div></div><button class="cta" id="back">지도로 돌아가기</button></div>`;
- view.innerHTML = h; tabs.hidden = true;
+ view.innerHTML = h; tabs.hidden = true; view.classList.add('lesson');
  view.querySelector('.chat').lastElementChild?.scrollIntoView?.({ block: 'end' });
  view.querySelectorAll('[data-t]').forEach(b => b.onclick = () => say(b.dataset.t));
  $('quit').onclick = () => { P = null; S.tab = 'home'; render(); };
@@ -364,7 +364,7 @@ function settings() {
 
 // ---------- 화면 전환 ----------
 function render() {
- tabs.hidden = false;
+ tabs.hidden = false; view.classList.remove('lesson');
  if (S.tab === 'lesson' || S.tab === 'play') S.tab = 'home';
  tabs.querySelectorAll('button').forEach(b => { b.removeAttribute('aria-current'); if (b.dataset.tab === S.tab) b.setAttribute('aria-current', 'page'); });
  ({ home, review, log, set: settings })[S.tab](); view.scrollTop = 0; save();

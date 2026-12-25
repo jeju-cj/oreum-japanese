@@ -2,7 +2,7 @@
 // [한자|읽기] 는 후리가나. r 은 한글 발음 도움말
 const kana = (row, chars, sounds) => chars.split('').map((c, i) => ({ id: 'k-' + row + i, t: c, k: sounds[i] }));
 window.COURSE = {
- id: 'oreum-japanese', name: '오름 일본어', version: '웹 0.2.1', langName: '일본어', tts: 'ja-JP', join: '', cls: 'jp', furigana: true,
+ id: 'oreum-japanese', name: '오름 일본어', version: '웹 0.2.2', langName: '일본어', tts: 'ja-JP', join: '', cls: 'jp', furigana: true,
  itemWord: '글자·문장', sample: '[窓側|まどがわ]の[席|せき]をお[願|ねが]いします。',
  theme: { stamp: '#2f6b45' },
  logo: '<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M2 27c5-10 9-15 14-15s9 5 14 15z" fill="#2f6b45"/><path d="M9 27c2-5 4-8 7-8s5 3 7 8" fill="#5fa877"/><path d="M14 20l2-4 2 4" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/><circle cx="24" cy="8" r="4" fill="#f28c28"/></svg>',
