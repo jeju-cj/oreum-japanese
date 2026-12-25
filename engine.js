@@ -14,7 +14,8 @@ const I = {
  kana:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 7h11M12 4c-1 6-3 12-6 15M9 12c3-1 9 0 9 4 0 3-4 4-7 2"/></svg>'
 };
 const gyul = mood => `<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M33 12c2-6 8-8 13-6-2 5-7 8-13 6z" fill="#3f9b5a"/><path d="M32 13v-4" stroke="#6b4a2b" stroke-width="2.5" stroke-linecap="round"/><circle cx="32" cy="37" r="23" fill="#f28c28"/><circle cx="24" cy="31" r="7" fill="#ffb066" opacity=".6"/><circle cx="25" cy="38" r="2.6" fill="#3a2410"/><circle cx="39" cy="38" r="2.6" fill="#3a2410"/><circle cx="20" cy="44" r="3.2" fill="#ff6f61" opacity=".45"/><circle cx="44" cy="44" r="3.2" fill="#ff6f61" opacity=".45"/>${mood==='happy'?'<path d="M27 45q5 5 10 0" stroke="#3a2410" stroke-width="2.4" fill="none" stroke-linecap="round"/>':'<path d="M28 45q4 2.5 8 0" stroke="#3a2410" stroke-width="2.2" fill="none" stroke-linecap="round"/>'}</svg>`;
-const stampSvg = (u, on) => `<svg viewBox="0 0 100 100"><g ${on?'':'opacity=".22"'}><circle cx="50" cy="50" r="44" fill="none" stroke="${on?CO.theme.stamp:'currentColor'}" stroke-width="4" stroke-dasharray="${on?'0':'6 5'}"/><circle cx="50" cy="50" r="36" fill="${on?'#f28c28':'none'}" stroke="${on?'#f28c28':'currentColor'}" stroke-width="2"/><text x="50" y="47" text-anchor="middle" font-family="Jua" font-size="20" fill="${on?'#fff':'currentColor'}">${u.no}코스</text><text x="50" y="66" text-anchor="middle" font-family="Noto Sans KR" font-size="11" font-weight="700" fill="${on?'#fff':'currentColor'}">${u.stamp||u.title}</text></g></svg>`;
+const UL = u => u.label || (u.no + '코스');
+const stampSvg = (u, on) => `<svg viewBox="0 0 100 100"><g ${on?'':'opacity=".22"'}><circle cx="50" cy="50" r="44" fill="none" stroke="${on?CO.theme.stamp:'currentColor'}" stroke-width="4" stroke-dasharray="${on?'0':'6 5'}"/><circle cx="50" cy="50" r="36" fill="${on?'#f28c28':'none'}" stroke="${on?'#f28c28':'currentColor'}" stroke-width="2"/><text x="50" y="47" text-anchor="middle" font-family="Jua" font-size="20" fill="${on?'#fff':'currentColor'}">${UL(u)}</text><text x="50" y="66" text-anchor="middle" font-family="Noto Sans KR" font-size="11" font-weight="700" fill="${on?'#fff':'currentColor'}">${u.stamp||u.title}</text></g></svg>`;
 
 // ---------- 날짜 ----------
 const dayNo = (d = new Date()) => Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5);
@@ -120,7 +121,7 @@ function home() {
   const isCur = u.no === curU, exp = open && (isCur || OPENU.has(u.no));
   const nDone = open ? u.lessons.filter((_, i) => S.done.includes(u.no + '-' + i)).length : 0;
   const stat = !open ? ' · 준비 중' : unitDone(u) ? ' · <span class="ok">완료</span>' : isCur ? '' : ` · 레슨 ${nDone}/${u.lessons.length}`;
-  h += `<div class="unit ${open ? 'tap' : 'lock'} ${isCur ? 'cur' : ''}" ${open && !isCur ? `data-u="${u.no}" role="button" tabindex="0" aria-expanded="${exp}"` : ''}><span class="no">${u.no}코스</span><div><h3>${esc(u.title)}</h3><p>${esc(u.sub)}${stat}</p></div>${open && !isCur ? '<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>' : ''}</div>`;
+  h += `<div class="unit ${open ? 'tap' : 'lock'} ${isCur ? 'cur' : ''}" ${open && !isCur ? `data-u="${u.no}" role="button" tabindex="0" aria-expanded="${exp}"` : ''}><span class="no">${UL(u)}</span><div><h3>${esc(u.title)}</h3><p>${esc(u.sub)}${stat}</p></div>${open && !isCur ? '<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>' : ''}</div>`;
   if (!exp) return;
   const st = u.lessons.map((l, i) => ({ t: l.title, id: u.no + '-' + i, i, play: false, kana: l.kind === 'kana' }));
   if (u.story) st.push({ t: u.story.title, id: u.no + '-story', story: true });
@@ -193,7 +194,7 @@ function buildQuiz(u) {
  const allT = u.lessons.flatMap(l => l.items.map(y => y.t));
  return items.map((x, k) => [{ y: 'recall', id: x.id }, { y: 'listen', id: x.id, o: [x.t, ...pickOthers(allT, x.t, 2)] }, { y: 'order', id: x.id }, { y: 'blank', id: x.id }, CO.typing ? { y: 'dict', id: x.id } : { y: 'recall', id: x.id }][k % 5]);
 }
-function startQuiz(u) { L = { mode: 'quiz', u, title: u.no + '코스 확인 퀴즈', qs: buildQuiz(u), k: 0, right: 0, total: 0, t0: Date.now(), miss: new Set(), noRetry: true }; S.tab = 'lesson'; renderQ(); }
+function startQuiz(u) { L = { mode: 'quiz', u, title: UL(u) + ' 확인 퀴즈', qs: buildQuiz(u), k: 0, right: 0, total: 0, t0: Date.now(), miss: new Set(), noRetry: true }; S.tab = 'lesson'; renderQ(); }
 function startLesson(u, i) { L = { mode: 'lesson', u, i, title: u.lessons[i].title, qs: buildLesson(u, i), k: 0, right: 0, total: 0, t0: Date.now(), miss: new Set() }; S.tab = 'lesson'; renderQ(); }
 function startReview() { const qs = buildReview(); if (!qs.length) return toast('오늘 복습할 문장이 없어요.'); L = { mode: 'review', title: '복습', qs, k: 0, right: 0, total: 0, t0: Date.now(), miss: new Set() }; S.tab = 'lesson'; renderQ(); }
 
@@ -312,7 +313,7 @@ function endLesson() {
  save();
  const perfect = L.right === L.total && L.total > 0;
  const canBonus = L.mode === 'lesson' && perfect;
- view.innerHTML = `<section class="end"><div class="pop" style="width:${newStamp ? 140 : 120}px;margin:0 auto">${newStamp ? stampSvg(newStamp, true) : gyul('happy')}</div><h2>${newStamp ? newStamp.no + '코스 스탬프!' : L.mode === 'place' ? '레벨 테스트 끝' : L.mode === 'bonus' ? (perfect ? '보너스 별 획득!' : '보너스 도전 끝') : L.mode === 'review' ? '복습 끝' : L.mode === 'quiz' ? (L.right / L.total >= 0.7 ? '퀴즈 통과' : '조금만 더!') : esc(L.title) + ' 도착'}</h2><p style="margin:0;color:var(--mute)">${L.mode === 'place' ? esc(placeMsg) : L.mode === 'bonus' ? (perfect ? '어려운 문제까지 다 맞혔어요. 50걸음을 더 드려요.' : '어려운 문제였어요. 틀린 문장은 복습에 다시 나와요.') : L.mode === 'quiz' && L.right / L.total < 0.7 ? '10문제 중 7개를 맞히면 스탬프를 받아요. 복습하고 다시 도전해 보세요.' : perfect ? '한 번도 안 틀렸어요. 완벽해요!' : '틀린 문장은 오답 바구니에서 다시 만나요.'}</p>
+ view.innerHTML = `<section class="end"><div class="pop" style="width:${newStamp ? 140 : 120}px;margin:0 auto">${newStamp ? stampSvg(newStamp, true) : gyul('happy')}</div><h2>${newStamp ? UL(newStamp) + ' 스탬프!' : L.mode === 'place' ? '레벨 테스트 끝' : L.mode === 'bonus' ? (perfect ? '보너스 별 획득!' : '보너스 도전 끝') : L.mode === 'review' ? '복습 끝' : L.mode === 'quiz' ? (L.right / L.total >= 0.7 ? '퀴즈 통과' : '조금만 더!') : esc(L.title) + ' 도착'}</h2><p style="margin:0;color:var(--mute)">${L.mode === 'place' ? esc(placeMsg) : L.mode === 'bonus' ? (perfect ? '어려운 문제까지 다 맞혔어요. 50걸음을 더 드려요.' : '어려운 문제였어요. 틀린 문장은 복습에 다시 나와요.') : L.mode === 'quiz' && L.right / L.total < 0.7 ? '10문제 중 7개를 맞히면 스탬프를 받아요. 복습하고 다시 도전해 보세요.' : perfect ? '한 번도 안 틀렸어요. 완벽해요!' : '틀린 문장은 오답 바구니에서 다시 만나요.'}</p>
  <div class="stats"><div><b>${L.right}/${L.total}</b><span>맞힌 문제</span></div><div><b>${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}</b><span>걸린 시간</span></div><div><b>+${gain}</b><span>걸음</span></div></div>
  <div class="list ${CO.cls}">${items.map(x => `<div class="row"><button class="spk" data-t="${esc(x.t)}" style="width:38px;height:38px" aria-label="듣기">${I.spk}</button><div>${rb(x.t)}<small>${esc(x.k)}</small></div></div>`).join('')}</div>
  ${mile ? `<div class="box" style="text-align:center;margin:12px 0"><b style="font-family:Jua;font-size:20px;color:var(--tang)">${mile.n}일 연속 걷기!</b><p style="margin:4px 0 0;color:var(--mute);font-size:14px">${mile.gift ? '기념으로 걸음 지키기를 1개 드렸어요. 하루를 빠져도 기록이 이어져요.' : '꾸준히 걷고 있어요. 이 기세 그대로!'}</p></div>` : ''}
@@ -643,7 +644,7 @@ function book() {
  const total = groups.reduce((a, g) => a + g.items.length, 0), starN = Object.keys(S.star).filter(id => ITEMS[id] && S.star[id]).length;
  let list = '';
  groups.forEach(g => { const its = g.items.filter(hit); if (!its.length) return;
-  list += `<h3 style="margin:18px 0 6px;font-size:16px">${g.u.no}코스 ${esc(g.u.title)} <span style="color:var(--mute);font-family:'Noto Sans KR';font-size:13px">${its.length}</span></h3><div class="list ${CO.cls}" style="margin:0">${its.map(x => `<div class="row"><button class="spk" data-t="${esc(x.t)}" style="width:38px;height:38px" aria-label="듣기">${I.spk}</button><div>${rb(x.t)}${x.r && S.set.read ? `<small style="color:var(--main)">${esc(x.r)}</small>` : ''}<small>${esc(x.k)}</small></div><button class="ghost" data-star="${x.id}" aria-pressed="${!!S.star[x.id]}" aria-label="즐겨찾기" style="width:auto;margin:0;padding:6px 10px;flex:none;font-size:18px;color:${S.star[x.id] ? 'var(--tang)' : 'var(--mute)'}">${S.star[x.id] ? '★' : '☆'}</button></div>`).join('')}</div>`; });
+  list += `<h3 style="margin:18px 0 6px;font-size:16px">${UL(g.u)} ${esc(g.u.title)} <span style="color:var(--mute);font-family:'Noto Sans KR';font-size:13px">${its.length}</span></h3><div class="list ${CO.cls}" style="margin:0">${its.map(x => `<div class="row"><button class="spk" data-t="${esc(x.t)}" style="width:38px;height:38px" aria-label="듣기">${I.spk}</button><div>${rb(x.t)}${x.r && S.set.read ? `<small style="color:var(--main)">${esc(x.r)}</small>` : ''}<small>${esc(x.k)}</small></div><button class="ghost" data-star="${x.id}" aria-pressed="${!!S.star[x.id]}" aria-label="즐겨찾기" style="width:auto;margin:0;padding:6px 10px;flex:none;font-size:18px;color:${S.star[x.id] ? 'var(--tang)' : 'var(--mute)'}">${S.star[x.id] ? '★' : '☆'}</button></div>`).join('')}</div>`; });
  view.innerHTML = `<section class="page"><div style="display:flex;align-items:center;gap:8px"><button class="x" id="bkBack" aria-label="복습으로">${I.x}</button><h2 style="margin:0">문장장</h2></div>
  <p>배운 ${CO.itemWord} ${total}개 · 즐겨찾기 ${starN}개</p>
  <input id="bkQ" type="search" value="${esc(BK.q)}" placeholder="${CO.join === '' ? '일본어나 한국어로 찾기' : '영어나 한국어로 찾기'}" aria-label="문장 찾기" style="width:100%;box-sizing:border-box;padding:12px 14px;border-radius:14px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);font:16px 'Noto Sans KR',sans-serif">
@@ -686,13 +687,13 @@ function placeResult() {
  S.placed = passed.length ? 'p' + passed.length : 'p0';
  const nl = nextLesson();
  if (!passed.length) return '처음부터 차근차근 걸어요. 첫 레슨부터 시작할게요.';
- return `${passed.map(u => u.no + '코스').join(', ')}는 이미 잘 알고 있어서 건너뛰었어요. ` + (nl ? `${nl.u.no}코스 ${nl.u.title}부터 걸어요. ` : '확인 퀴즈로 스탬프를 받아 보세요. ') + '건너뛴 문장도 복습에는 나와요.';
+ return `${passed.map(u => UL(u)).join(', ')}는 이미 잘 알고 있어서 건너뛰었어요. ` + (nl ? `${UL(nl.u)} ${nl.u.title}부터 걸어요. ` : '확인 퀴즈로 스탬프를 받아 보세요. ') + '건너뛴 문장도 복습에는 나와요.';
 }
 
 // 보너스 도전: 한 번도 안 틀린 레슨 뒤에 나오는 어려운 5문제
 function startBonus(u, i) {
  const it = shuffle(u.lessons[i].items);
- if (u.lessons[i].kind === 'kana') { const pool = Object.values(ITEMS).filter(x => x.kind === 'kana'); const qs = it.map(x => ({ y: 'listen', id: x.id, o: [x.t, ...pickOthers(pool.map(y => y.t), x.t, 3)] }));
+ if (u.lessons[i].kind === 'kana') { const pool = u.lessons.flatMap(l => l.items); const qs = it.map(x => ({ y: 'listen', id: x.id, o: [x.t, ...pickOthers(pool.map(y => y.t), x.t, 3)] }));
   L = { mode: 'bonus', u, i, title: '보너스 도전', qs, k: 0, right: 0, total: 0, t0: Date.now(), miss: new Set(), noRetry: true }; S.tab = 'lesson'; return renderQ(); }
  const qs = CO.typing ? [{ y: 'dict', id: it[0].id }, { y: 'recall', id: it[1].id }, { y: 'dict', id: it[2].id }, { y: 'recall', id: it[3].id }, { y: 'dict', id: it[4].id }]
   : [{ y: 'recall', id: it[0].id }, { y: 'order', id: it[1].id }, { y: 'recall', id: it[2].id }, { y: 'order', id: it[3].id }, { y: 'recall', id: it[4].id }];
@@ -705,7 +706,7 @@ function radioList() {
  CO.units.forEach(u => (u.lessons || []).forEach((l, i) => { if (l.dialog && S.done.includes(u.no + '-' + i)) ls.push({ u, l }); }));
  if (!ls.length) { const u = CO.units.find(x => (x.lessons || []).some(l => l.dialog)); if (u) ls.push({ u, l: u.lessons.find(l => l.dialog) }); }
  const out = [];
- ls.forEach(({ u, l }) => { out.push({ head: 1, k: `${u.no}코스 ${u.title}, ${l.title}`, sub: l.scene || '' }); l.dialog.forEach(d => out.push(d)); });
+ ls.forEach(({ u, l }) => { out.push({ head: 1, k: `${UL(u)} ${u.title}, ${l.title}`, sub: l.scene || '' }); l.dialog.forEach(d => out.push(d)); });
  return out;
 }
 function startRadio() { AU = { radio: true, list: radioList(), k: 0, playing: false, phase: '', ko: false }; S.tab = 'audio'; renderRadio(); }
@@ -750,7 +751,7 @@ function wordList() {
    const pw = plain(w), key = CO.join === '' ? (pw.replace(/[ぁ-ん]+$/, '') || pw) : pw.toLowerCase().replace(/^~\s*/, '').split(/[ ,]/)[0];
    const has = k2 => l.items.find(x => (CO.join === '' ? plain(x.t) : plain(x.t).toLowerCase()).includes(k2));
    let ex = has(key); for (let n = key.length - 1; !ex && n >= 2; n--) ex = has(key.slice(0, n));
-   out.push({ id: u.no + '-' + li + ':' + j, w, k, ex, u: u.no, l: l.title });
+   out.push({ id: u.no + '-' + li + ':' + j, w, k, ex, u: u.no, ul: UL(u), l: l.title });
   });
  }));
  return out;
@@ -774,7 +775,7 @@ function renderWords() {
  }
  const p = c.k / c.list.length * 100;
  view.innerHTML = `<div class="lhead"><button class="x" id="quit" aria-label="닫기">${I.x}</button><div class="prog"><i style="width:${p}%"></i></div></div>
- <section class="q"><div class="kind">단어 카드 · ${x.u}코스 ${esc(x.l)}</div>
+ <section class="q"><div class="kind">단어 카드 · ${x.ul} ${esc(x.l)}</div>
  <div class="box" style="text-align:center;padding:26px 16px;margin-top:8px"><div class="big ${CO.cls}" style="justify-content:center;font-size:30px;margin:0"><button class="spk" id="sayW" aria-label="듣기">${I.spk}</button><span>${rb(x.w)}</span></div>
  ${c.flip ? `<p style="font-size:20px;font-weight:700;margin:14px 0 6px">${esc(x.k)}</p>${x.ex ? `<div class="row ${CO.cls}" style="justify-content:center;gap:8px;display:flex;align-items:center;margin-top:10px"><button class="spk" id="sayE" style="width:36px;height:36px" aria-label="예문 듣기">${I.spk}</button><div style="text-align:left">${rb(x.ex.t)}<small style="display:block;color:var(--mute)">${esc(x.ex.k)}</small></div></div>` : ''}` : `<p style="color:var(--mute);margin:14px 0 0">뜻을 먼저 떠올려 본 뒤 뒤집어 보세요</p>`}</div></section>
  <div class="foot">${c.flip ? `<div class="row2"><button class="ghost" id="no" style="flex:1;margin:0">모르겠어요</button><button class="cta" id="yes" style="flex:1">알아요</button></div>` : `<button class="cta" id="flip">뒤집기</button>`}</div>`;
