@@ -31,6 +31,7 @@ const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch
 window.claude?.hot?.snapshot?.(() => S);
 
 let L = null, P = null;
+const OPENU = new Set();
 const $ = id => document.getElementById(id);
 const view = $('view'), tabs = $('tabs');
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -110,11 +111,17 @@ function home() {
  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">${due ? `<button class="go" id="goRev">복습 ${due}개</button>` : ''}${nl ? `<button class="go" id="goNext" style="${due ? 'background:#ffffff22' : ''}">${due ? '새 레슨' : '바로 시작'}</button>` : ''}</div></div>
  <svg class="ring" viewBox="0 0 36 36" role="img" aria-label="오늘 목표 ${Math.round(pct * 100)}%"><circle cx="18" cy="18" r="15" fill="none" stroke="#ffffff33" stroke-width="5"/><circle cx="18" cy="18" r="15" fill="none" stroke="#f28c28" stroke-width="5" stroke-linecap="round" stroke-dasharray="${(pct * 94.2).toFixed(1)} 94.2" transform="rotate(-90 18 18)"/><text x="18" y="22" text-anchor="middle" font-size="10" font-weight="700" fill="#fff">${Math.round(pct * 100)}%</text></svg></section>`;
  if (!S.done.length && !S.placed) h += `<section class="box" style="margin:14px 16px 0"><h3>처음이세요?</h3><p style="margin:0 0 10px;color:var(--mute);font-size:14px">20문제쯤 풀면 이미 아는 코스는 건너뛰고 알맞은 곳부터 시작해요. 3분이면 끝나요.</p><div class="row2"><button class="cta" id="goPlace" style="flex:1">레벨 테스트</button><button class="ghost" id="noPlace" style="flex:1;margin:0">처음부터 걷기</button></div></section>`;
- let gyulPlaced = false;
+ let gyulPlaced = false, prevG = '';
+ const unitDone = u => u.lessons.every((_, i) => S.done.includes(u.no + '-' + i)) && S.done.includes(u.no + '-quiz');
+ const curU = (CO.units.find(u => unitOpen(u) && !unitDone(u)) || {}).no;
  CO.units.forEach(u => {
   const open = unitOpen(u);
-  h += `<div class="unit ${open ? '' : 'lock'}"><span class="no">${u.no}코스</span><div><h3>${esc(u.title)}</h3><p>${esc(u.sub)}${open ? '' : ' · 준비 중'}</p></div></div>`;
-  if (!open) return;
+  if (u.group && u.group !== prevG) { prevG = u.group; h += `<div class="grp">${esc(u.group)}</div>`; }
+  const isCur = u.no === curU, exp = open && (isCur || OPENU.has(u.no));
+  const nDone = open ? u.lessons.filter((_, i) => S.done.includes(u.no + '-' + i)).length : 0;
+  const stat = !open ? ' · 준비 중' : unitDone(u) ? ' · <span class="ok">완료</span>' : isCur ? '' : ` · 레슨 ${nDone}/${u.lessons.length}`;
+  h += `<div class="unit ${open ? 'tap' : 'lock'} ${isCur ? 'cur' : ''}" ${open && !isCur ? `data-u="${u.no}" role="button" tabindex="0" aria-expanded="${exp}"` : ''}><span class="no">${u.no}코스</span><div><h3>${esc(u.title)}</h3><p>${esc(u.sub)}${stat}</p></div>${open && !isCur ? '<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>' : ''}</div>`;
+  if (!exp) return;
   const st = u.lessons.map((l, i) => ({ t: l.title, id: u.no + '-' + i, i, play: false, kana: l.kind === 'kana' }));
   st.push({ t: '확인 퀴즈', id: u.no + '-quiz', quiz: true });
   if (u.play && S.set.play) st.push({ t: u.play.title, id: u.no + '-play', play: true });
@@ -137,6 +144,7 @@ function home() {
  h += `<p class="note">${esc(CO.footNote)}</p>`;
  view.innerHTML = h;
  $('goRev') && ($('goRev').onclick = startReview);
+ view.querySelectorAll('[data-u]').forEach(b => { const tog = () => { const n = +b.dataset.u; if (OPENU.has(n)) OPENU.delete(n); else OPENU.add(n); const y = view.scrollTop; home(); view.scrollTop = y; }; b.onclick = tog; b.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tog(); } }; });
  $('goPlace') && ($('goPlace').onclick = startPlacement);
  $('noPlace') && ($('noPlace').onclick = () => { S.placed = 'skip'; save(); home(); });
  $('goNext') && ($('goNext').onclick = () => startLesson(nl.u, nl.i));
@@ -596,7 +604,7 @@ function book() {
 
 // 레벨 테스트: 코스마다 몇 문제씩, 앞 코스부터 잘 맞힌 코스는 건너뛴다
 function buildPlacement() {
- const us = CO.units.filter(unitOpen), per = Math.max(3, Math.floor(20 / us.length));
+ const us = CO.units.filter(unitOpen), per = Math.max(2, Math.round(20 / us.length));
  const allT = Object.values(ITEMS).filter(x => x.kind !== 'kana').map(x => x.t), allK = Object.values(ITEMS).filter(x => x.kind !== 'kana').map(x => x.k);
  const qs = [];
  us.forEach(u => {
