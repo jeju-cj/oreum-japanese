@@ -39,7 +39,8 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>'
 const plain = s => String(s).replace(/\[([^|\]]+)\|[^\]]+\]/g, '$1');
 const rb = s => S.set.furi ? esc(s).replace(/\[([^|\]]+)\|([^\]]+)\]/g, '<ruby>$1<rt>$2</rt></ruby>') : esc(plain(s));
 const shuffle = a => { const b = a.slice(); for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
-const pickOthers = (pool, not, n) => shuffle([...new Set(pool.filter(x => x !== not))]).slice(0, n);
+let KS = null; const kSnd = t => { if (!KS) { KS = {}; CO.units.forEach(u => (u.lessons || []).forEach(l => { if (l.kind === 'kana') l.items.forEach(x => { KS[x.t] = x.k; }); })); } return KS[t]; };
+const pickOthers = (pool, not, n) => shuffle([...new Set(pool.filter(x => x !== not && !(kSnd(not) && kSnd(x) === kSnd(not))))]).slice(0, n);
 let tt; const toast = m => { const t = $('toast'); t.textContent = m; t.classList.add('show'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('show'), 2800); };
 
 // 모든 문장·글자
@@ -207,7 +208,7 @@ function renderQ() {
  const kanaQ = s && s.kind === 'kana';
  L.sel = null; L.answered = false;
  const p = L.k / L.qs.length * 100;
- let b = `<div class="lhead"><button class="x" id="quit" aria-label="그만하기">${I.x}</button><div class="prog" role="progressbar" aria-valuenow="${Math.round(p)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${p}%"></i></div></div><section class="q"><div class="kind">${q.retry ? '오답 바구니에서 한 번 더 · ' : ''}${kanaQ ? (q.y === 'mean' ? '글자 소리 고르기' : '듣고 글자 고르기') : KIND[q.y]}</div>`;
+ let b = `<div class="lhead"><button class="x" id="quit" aria-label="그만하기">${I.x}</button><div class="prog" role="progressbar" aria-valuenow="${Math.round(p)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${p}%"></i></div></div><section class="q"><div class="kind">${q.retry ? '오답 바구니에서 한 번 더 · ' : ''}${kanaQ ? (q.y === 'mean' ? (s.k.length > 3 ? '뜻과 읽기 고르기' : '글자 소리 고르기') : (s.t.length > 2 ? '듣고 단어 고르기' : '듣고 글자 고르기')) : KIND[q.y]}</div>`;
  const readLine = s && s.r && S.set.read ? `<p class="read">${esc(s.r)}</p>` : '';
  if (q.y === 'mean') {
   b += `<div class="big ${cl}" ${kanaQ ? 'style="font-size:64px;justify-content:center;align-items:center"' : ''}><button class="spk" id="say" aria-label="듣기">${I.spk}</button><span>${rb(s.t)}</span></div>${kanaQ ? '' : readLine}<div class="opts" ${kanaQ ? 'style="grid-template-columns:1fr 1fr"' : ''}>${shuffle(q.o).map(o => `<button class="opt" ${kanaQ ? 'style="text-align:center;font-size:22px"' : ''} data-v="${esc(o)}">${esc(o)}</button>`).join('')}</div>`;
