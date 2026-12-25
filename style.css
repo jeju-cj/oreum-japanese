@@ -178,3 +178,5 @@ textarea{width:100%;min-height:90px;font:14px/1.4 ui-monospace,monospace;border:
 .unit.tap[aria-expanded="true"] .chev{transform:rotate(180deg)}
 .unit .ok{color:var(--main);font-weight:700}
 .grp{margin:26px 16px 0;font-family:Jua;font-size:15px;color:var(--mute);letter-spacing:.5px}
+
+.lvb{display:inline-block;font:700 11px/1 'Noto Sans KR',sans-serif;padding:3px 6px;border-radius:6px;background:var(--tang);color:#fff;vertical-align:middle;margin-left:4px}

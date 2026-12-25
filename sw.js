@@ -1,6 +1,6 @@
 // 오프라인 사용: 한 번 연 화면과 파일을 기기에 담아 두었다가 인터넷이 없을 때 꺼내 쓴다
-const CACHE = 'oreum-japanese-0.10.0';
-const CORE = ['./', 'index.html', 'style.css?v=0.10.0', 'course.js?v=0.10.0', 'engine.js?v=0.10.0', 'icon.svg', 'manifest.webmanifest'];
+const CACHE = 'oreum-japanese-0.11.0';
+const CORE = ['./', 'index.html', 'style.css?v=0.11.0', 'course.js?v=0.11.0', 'engine.js?v=0.11.0', 'icon.svg', 'manifest.webmanifest'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {
