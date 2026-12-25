@@ -22,7 +22,7 @@ const TODAY = () => dayNo();
 
 // ---------- 상태 ----------
 const KEY = CO.id + '-v1';
-const dflt = { tab:'home', done:[], stamps:[], basket:[], know:{}, days:{},
+const dflt = { tab:'home', done:[], stamps:[], basket:[], know:{}, days:{}, freeze:1, frozen:{}, miles:[], star:{}, placed:'', bonus:0,
  set:{ goal:5, sound:true, rate:0.9, furi:true, read:true, play:true, alarm:'08:30' } };
 let S;
 const load = raw => { const o = JSON.parse(raw || '{}'); const s = Object.assign(JSON.parse(JSON.stringify(dflt)), o); s.set = Object.assign({}, dflt.set, o.set); return s; };
@@ -82,7 +82,8 @@ function listen(onText, onFail) {
 
 // ---------- 기록 계산 ----------
 const stepsOn = d => S.days[d] || 0;
-function streak() { let d = TODAY(), n = 0; if (!stepsOn(d)) d--; while (stepsOn(d) > 0) { n++; d--; } return n; }
+const active = d => stepsOn(d) > 0 || !!S.frozen[d];
+function streak() { let d = TODAY(), n = 0; if (!active(d)) d--; while (active(d)) { n++; d--; } return n; }
 const goalSteps = () => S.set.goal * 20;
 function dueItems() { const t = TODAY(); return Object.keys(S.know).filter(id => ITEMS[id] && S.know[id].due <= t); }
 function addSteps(n) { const d = TODAY(); S.days[d] = stepsOn(d) + n; try { bridge?.studied?.(); } catch (e) {} }
@@ -108,6 +109,7 @@ function home() {
  <section class="today"><div><h2>오늘의 걸음</h2><p>${due ? `복습 ${due}개` : '복습할 문장 없음'}${nl ? ` · 다음: ${esc(nl.u.lessons[nl.i].title)}` : ' · 모든 레슨 완료'}</p>
  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">${due ? `<button class="go" id="goRev">복습 ${due}개</button>` : ''}${nl ? `<button class="go" id="goNext" style="${due ? 'background:#ffffff22' : ''}">${due ? '새 레슨' : '바로 시작'}</button>` : ''}</div></div>
  <svg class="ring" viewBox="0 0 36 36" role="img" aria-label="오늘 목표 ${Math.round(pct * 100)}%"><circle cx="18" cy="18" r="15" fill="none" stroke="#ffffff33" stroke-width="5"/><circle cx="18" cy="18" r="15" fill="none" stroke="#f28c28" stroke-width="5" stroke-linecap="round" stroke-dasharray="${(pct * 94.2).toFixed(1)} 94.2" transform="rotate(-90 18 18)"/><text x="18" y="22" text-anchor="middle" font-size="10" font-weight="700" fill="#fff">${Math.round(pct * 100)}%</text></svg></section>`;
+ if (!S.done.length && !S.placed) h += `<section class="box" style="margin:14px 16px 0"><h3>처음이세요?</h3><p style="margin:0 0 10px;color:var(--mute);font-size:14px">20문제쯤 풀면 이미 아는 코스는 건너뛰고 알맞은 곳부터 시작해요. 3분이면 끝나요.</p><div class="row2"><button class="cta" id="goPlace" style="flex:1">레벨 테스트</button><button class="ghost" id="noPlace" style="flex:1;margin:0">처음부터 걷기</button></div></section>`;
  let gyulPlaced = false;
  CO.units.forEach(u => {
   const open = unitOpen(u);
@@ -135,6 +137,8 @@ function home() {
  h += `<p class="note">${esc(CO.footNote)}</p>`;
  view.innerHTML = h;
  $('goRev') && ($('goRev').onclick = startReview);
+ $('goPlace') && ($('goPlace').onclick = startPlacement);
+ $('noPlace') && ($('noPlace').onclick = () => { S.placed = 'skip'; save(); home(); });
  $('goNext') && ($('goNext').onclick = () => startLesson(nl.u, nl.i));
  view.querySelectorAll('.dot').forEach(b => b.onclick = () => {
   const [no, rest] = b.dataset.id.split('-'); const u = CO.units.find(x => String(x.no) === no);
@@ -165,8 +169,8 @@ function buildLesson(u, i) {
   sh(it[0]), sh(it[1]), rc(it[0]), ...sb(0), lis(it[3]), ord(it[1]), sh(it[2]), rc(it[1]), ...sb(1), bl(it[4]),
   CO.typing ? { y: 'dict', id: it[5].id } : ord(it[5]), rc(it[2]), mean(it[5]), { y: 'match', pairs: les.words } ];
 }
-function buildReview() {
- const ids = shuffle(dueItems()).slice(0, 10);
+function buildReview() { return reviewQs(shuffle(dueItems()).slice(0, 10)); }
+function reviewQs(ids) {
  return ids.map((id, k) => { const x = ITEMS[id], u = CO.units.find(v => v.no === x.u);
   if (x.kind === 'kana') { const pool = u.lessons.flatMap(l => l.items.map(y => y.k)); return k % 2 ? { y: 'mean', id, o: [x.k, ...pickOthers(pool, x.k, 3)] } : { y: 'listen', id, o: [x.t, ...pickOthers(u.lessons.flatMap(l => l.items.map(y => y.t)), x.t, 2)] }; }
   const allK = u.lessons.flatMap(l => l.items.map(y => y.k)), allT = u.lessons.flatMap(l => l.items.map(y => y.t));
@@ -270,7 +274,7 @@ function feedback(ok, q, s) {
  L.answered = true; chime(ok);
  const f = $('foot'); f.className = 'foot ' + (ok ? 'ok' : 'no');
  const ct = answerText(q, s);
- f.innerHTML = `<h3>${ok ? PRAISE[L.k % PRAISE.length] : '괜찮아요, 바구니에 담아 둘게요'}</h3>${ct ? `<p class="${CO.cls}"><button class="spk" id="fsay" style="width:36px;height:36px" aria-label="듣기">${I.spk}</button><span>${ok ? '' : '정답: '}${esc(ct)}</span></p>` : ''}<button class="cta" id="next">계속</button>`;
+ f.innerHTML = `<h3>${ok ? PRAISE[L.k % PRAISE.length] : L.mode === 'place' ? '괜찮아요, 실력을 보는 중이에요' : '괜찮아요, 바구니에 담아 둘게요'}</h3>${ct ? `<p class="${CO.cls}"><button class="spk" id="fsay" style="width:36px;height:36px" aria-label="듣기">${I.spk}</button><span>${ok ? '' : '정답: '}${esc(ct)}</span></p>` : ''}<button class="cta" id="next">계속</button>`;
  if ($('fsay')) $('fsay').onclick = () => say(ct);
  if (ct) say(ct);
  $('next').onclick = next;
@@ -289,15 +293,22 @@ function endLesson() {
   items.forEach(x => learn(x.id, !L.miss.has(x.id), true));
   if (L.right / L.total >= 0.7) { if (!S.done.includes(L.u.no + '-quiz')) S.done.push(L.u.no + '-quiz'); if (!S.stamps.includes(L.u.no)) { S.stamps.push(L.u.no); newStamp = L.u; } }
  } else items = [...new Set(L.qs.filter(q => q.id).map(q => q.id))].map(id => ITEMS[id]);
+ let placeMsg = '';
+ if (L.mode === 'place') { placeMsg = placeResult(); items = []; }
+ if (L.mode === 'bonus' && L.right === L.total && L.total) { S.bonus = (S.bonus || 0) + 1; addSteps(50); }
+ const mile = checkMilestone();
  save();
  const perfect = L.right === L.total && L.total > 0;
- view.innerHTML = `<section class="end"><div class="pop" style="width:${newStamp ? 140 : 120}px;margin:0 auto">${newStamp ? stampSvg(newStamp, true) : gyul('happy')}</div><h2>${newStamp ? newStamp.no + '코스 스탬프!' : L.mode === 'review' ? '복습 끝' : L.mode === 'quiz' ? (L.right / L.total >= 0.7 ? '퀴즈 통과' : '조금만 더!') : esc(L.title) + ' 도착'}</h2><p style="margin:0;color:var(--mute)">${L.mode === 'quiz' && L.right / L.total < 0.7 ? '10문제 중 7개를 맞히면 스탬프를 받아요. 복습하고 다시 도전해 보세요.' : perfect ? '한 번도 안 틀렸어요. 완벽해요!' : '틀린 문장은 오답 바구니에서 다시 만나요.'}</p>
+ const canBonus = L.mode === 'lesson' && perfect;
+ view.innerHTML = `<section class="end"><div class="pop" style="width:${newStamp ? 140 : 120}px;margin:0 auto">${newStamp ? stampSvg(newStamp, true) : gyul('happy')}</div><h2>${newStamp ? newStamp.no + '코스 스탬프!' : L.mode === 'place' ? '레벨 테스트 끝' : L.mode === 'bonus' ? (perfect ? '보너스 별 획득!' : '보너스 도전 끝') : L.mode === 'review' ? '복습 끝' : L.mode === 'quiz' ? (L.right / L.total >= 0.7 ? '퀴즈 통과' : '조금만 더!') : esc(L.title) + ' 도착'}</h2><p style="margin:0;color:var(--mute)">${L.mode === 'place' ? esc(placeMsg) : L.mode === 'bonus' ? (perfect ? '어려운 문제까지 다 맞혔어요. 50걸음을 더 드려요.' : '어려운 문제였어요. 틀린 문장은 복습에 다시 나와요.') : L.mode === 'quiz' && L.right / L.total < 0.7 ? '10문제 중 7개를 맞히면 스탬프를 받아요. 복습하고 다시 도전해 보세요.' : perfect ? '한 번도 안 틀렸어요. 완벽해요!' : '틀린 문장은 오답 바구니에서 다시 만나요.'}</p>
  <div class="stats"><div><b>${L.right}/${L.total}</b><span>맞힌 문제</span></div><div><b>${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}</b><span>걸린 시간</span></div><div><b>+${gain}</b><span>걸음</span></div></div>
  <div class="list ${CO.cls}">${items.map(x => `<div class="row"><button class="spk" data-t="${esc(x.t)}" style="width:38px;height:38px" aria-label="듣기">${I.spk}</button><div>${rb(x.t)}<small>${esc(x.k)}</small></div></div>`).join('')}</div>
- <button class="cta" id="ear">귀로 걷기 · 이어 듣기</button><button class="ghost" id="back">지도로 돌아가기</button></section>`;
+ ${mile ? `<div class="box" style="text-align:center;margin:12px 0"><b style="font-family:Jua;font-size:20px;color:var(--tang)">${mile.n}일 연속 걷기!</b><p style="margin:4px 0 0;color:var(--mute);font-size:14px">${mile.gift ? '기념으로 걸음 지키기를 1개 드렸어요. 하루를 빠져도 기록이 이어져요.' : '꾸준히 걷고 있어요. 이 기세 그대로!'}</p></div>` : ''}
+ ${canBonus ? `<button class="cta" id="bonus" style="background:var(--tang)">보너스 도전 · 어려운 5문제</button>` : ''}${items.length ? '<button class="cta" id="ear">귀로 걷기 · 이어 듣기</button>' : ''}<button class="ghost" id="back">지도로 돌아가기</button></section>`;
  tabs.hidden = true; view.classList.add('lesson');
  view.querySelectorAll('[data-t]').forEach(b => b.onclick = () => say(b.dataset.t));
- $('ear').onclick = () => { let k = 0; const ss = window.speechSynthesis;
+ $('bonus') && ($('bonus').onclick = () => startBonus(L.u, L.i));
+ if ($('ear')) $('ear').onclick = () => { let k = 0; const ss = window.speechSynthesis;
   if (bridge?.speak || !ss) { items.forEach((x, i) => setTimeout(() => say(x.t), i * 3500)); return; }
   const go = () => { if (k >= items.length || !S.set.sound) return; const u = new SpeechSynthesisUtterance(plain(items[k++].t)); u.lang = CO.tts; u.rate = S.set.rate; u.onend = () => setTimeout(go, 700); ss.speak(u); };
   ss.cancel(); go(); };
@@ -345,25 +356,29 @@ function review() {
  const when = d => d <= t ? '오늘' : d === t + 1 ? '내일' : (d - t) + '일 뒤';
  view.innerHTML = `<section class="page"><h2>복습</h2><p>잊을 때쯤 다시 만나도록 문장마다 다음 복습일을 정해요. 맞히면 간격이 길어지고, 틀리면 바로 다시 나와요.</p>
  <div class="box"><div class="big3"><b>${due.length}</b><span>개가 오늘 복습할 차례예요</span></div>${due.length ? `<button class="cta" id="rev" style="margin-top:12px">복습 시작 · 최대 10문제</button>` : `<p style="margin:8px 0 0;color:var(--mute);font-size:14px">${known.length ? '오늘 몫은 다 했어요.' : '레슨을 하나 마치면 여기에 복습할 문장이 쌓여요.'}</p>`}</div>
+ <div class="box"><h3>문장장</h3><p style="margin:0 0 10px;color:var(--mute);font-size:14px">배운 문장을 찾아 듣고, 자주 쓸 문장은 별표로 모아요.</p><button class="cta" id="book">문장장 열기</button></div>
+ <div class="box"><h3>대화 라디오</h3><p style="margin:0 0 10px;color:var(--mute);font-size:14px">배운 상황 대화를 라디오처럼 이어서 들어요. '나' 대사가 나오면 따라 말해 보세요.</p><button class="cta" id="radio">라디오 켜기</button></div>
  <div class="box"><h3>귀로 걷기</h3><p style="margin:0 0 10px;color:var(--mute);font-size:14px">화면을 보지 않고 '한국어 → 먼저 말해 보기 → 정답' 순서로 이어 들어요. 출퇴근길에 좋아요.</p><button class="cta" id="audio">오디오로 복습하기</button></div>
  <div class="box"><h3>오답 바구니 <span style="color:var(--mute);font-family:'Noto Sans KR';font-size:14px">${S.basket.filter(id => ITEMS[id]).length}개</span></h3>${S.basket.filter(id => ITEMS[id]).length ? `<div class="list ${CO.cls}" style="border:0;padding:0;margin:0">${S.basket.filter(id => ITEMS[id]).map(id => `<div class="row"><button class="spk" data-t="${esc(ITEMS[id].t)}" style="width:38px;height:38px" aria-label="듣기">${I.spk}</button><div>${rb(ITEMS[id].t)}<small>${esc(ITEMS[id].k)}</small></div></div>`).join('')}</div>` : `<p style="margin:0;color:var(--mute);font-size:14px">비어 있어요. 틀린 문장이 여기 담겼다가 맞히면 빠져요.</p>`}</div>
  ${known.length ? `<div class="box"><h3>문장별 다음 복습일</h3><div class="list ${CO.cls}" style="border:0;padding:0;margin:0">${known.map(id => `<div class="row"><div>${rb(ITEMS[id].t)}<small>${esc(ITEMS[id].k)}</small></div><span style="font-size:13px;font-weight:700;color:${S.know[id].due <= t ? 'var(--tang)' : 'var(--mute)'};flex:none">${when(S.know[id].due)}</span></div>`).join('')}</div></div>` : ''}</section>`;
  view.querySelectorAll('[data-t]').forEach(b => b.onclick = () => say(b.dataset.t));
  $('rev') && ($('rev').onclick = startReview);
  $('audio').onclick = startAudio;
+ $('book').onclick = () => { S.tab = 'book'; render(); };
+ $('radio').onclick = startRadio;
 }
 
 // ---------- 기록 탭 ----------
 function log() {
  const now = new Date(), y = now.getFullYear(), m = now.getMonth(), first = new Date(y, m, 1).getDay(), n = new Date(y, m + 1, 0).getDate(), td = now.getDate();
  let cal = '일월화수목금토'.split('').map(x => `<b>${x}</b>`).join('') + '<span></span>'.repeat(first);
- for (let i = 1; i <= n; i++) { const d = dayNo(new Date(y, m, i)); cal += `<span class="${stepsOn(d) ? 'on' : ''} ${i === td ? 'today' : ''}">${i}</span>`; }
+ for (let i = 1; i <= n; i++) { const d = dayNo(new Date(y, m, i)); cal += `<span class="${stepsOn(d) ? 'on' : S.frozen[d] ? 'ice' : ''} ${i === td ? 'today' : ''}" ${S.frozen[d] && !stepsOn(d) ? 'title="걸음 지키기로 이어진 날"' : ''}>${i}</span>`; }
  const t = TODAY(), wd = (now.getDay() + 6) % 7, mon = t - wd;
  const thisW = [...Array(7)].map((_, i) => stepsOn(mon + i)), lastW = [...Array(7)].map((_, i) => stepsOn(mon - 7 + i));
  const mx = Math.max(goalSteps(), ...thisW, ...lastW), sum = a => a.reduce((x, y) => x + y, 0);
  const learned = Object.keys(S.know).filter(id => ITEMS[id]).length;
  view.innerHTML = `<section class="page"><h2>기록</h2><p>${m + 1}월 · 연속 ${streak()}일 · 익힌 ${CO.itemWord} ${learned}개</p>
- <div class="box"><div class="cal">${cal}</div></div>
+ <div class="box"><div class="cal">${cal}</div><p style="margin:10px 0 0;font-size:13px;color:var(--mute)">걸음 지키기 ${S.freeze}개 남음 · 하루를 빠지면 자동으로 써서 연속 기록을 이어 줘요. 7일, 14일, 30일… 연속 기념일마다 1개씩(최대 2개) 받아요.${S.bonus ? ` · 보너스 별 ${S.bonus}개` : ''}</p></div>
  <div class="box"><h3>스탬프</h3><div class="stamps">${CO.units.map(u => `<div>${stampSvg(u, S.stamps.includes(u.no))}${esc(u.title)}</div>`).join('')}</div></div>
  <div class="box"><h3>이번 주 ${sum(thisW)}걸음 <span style="color:var(--mute);font-family:'Noto Sans KR';font-size:14px">지난주 ${sum(lastW)}</span></h3><div class="bars">${thisW.map((v, i) => `<div><i style="height:${lastW[i] / mx * 100}%"></i><i class="this" style="height:${v / mx * 100}%"></i></div>`).join('')}</div><div class="days">${'월화수목금토일'.split('').map(x => `<span>${x}</span>`).join('')}</div><div class="key"><span><i style="background:var(--tang)"></i>이번 주</span><span><i style="background:var(--stone)"></i>지난주</span></div></div></section>`;
 }
@@ -381,11 +396,14 @@ function settings() {
   <div class="set"><div>한글 발음 도움말</div><button class="sw" id="sw-read" role="switch" aria-checked="${st.read}" aria-label="한글 발음 도움말"></button></div>` : ''}
   <div class="set"><div>알림 시각<small>앱(APK)에서 하루 한 번, 이미 공부한 날은 안 보내요</small></div><input type="time" id="alarm" value="${st.alarm}"></div>
  </div>
+ <div class="box"><div class="set"><div>레벨 테스트<small>이미 아는 코스를 건너뛰어요. 지금까지 기록은 그대로예요</small></div><button class="ghost" id="replace" style="width:auto;margin:0;padding:8px 14px">다시 하기</button></div>
+  <div class="set"><div>오프라인 사용<small>${offlineReady ? '준비됐어요. 인터넷이 없어도 앱이 열려요' : '한 번 인터넷으로 열면 그다음부터 인터넷 없이도 열려요'}</small></div></div></div>
  <div class="box"><h3>기록 옮기기</h3><p style="margin:0 0 10px;color:var(--mute);font-size:14px">기록은 이 기기 안에만 저장돼요. 다른 기기로 옮길 때 복사해서 붙여 넣어요.</p>
   <textarea id="data" aria-label="기록 데이터" placeholder="옮길 기록을 여기에 붙여 넣으세요"></textarea>
   <div class="row2"><button class="ghost" id="copy">내 기록 복사</button><button class="ghost" id="paste">붙여 넣은 기록 가져오기</button></div>
   <button class="ghost" id="reset">기록 모두 지우기</button><p id="msg" style="margin:8px 0 0;font-size:13px;color:var(--mute)"></p></div></section>`;
  view.querySelectorAll('[data-g]').forEach(b => b.onclick = () => { st.goal = +b.dataset.g; save(); settings(); });
+ $('replace').onclick = startPlacement;
  [['sw-play', 'play'], ['sw-sound', 'sound'], ['sw-furi', 'furi'], ['sw-read', 'read']].forEach(([id, k]) => { const b = $(id); if (b) b.onclick = () => { st[k] = !st[k]; save(); b.setAttribute('aria-checked', st[k]); }; });
  $('rate').oninput = e => { st.rate = +e.target.value; save(); }; $('rate').onchange = () => say(CO.sample);
  $('alarm').onchange = e => { st.alarm = e.target.value; save(); bridge?.setAlarm?.(st.alarm); };
@@ -525,20 +543,151 @@ function renderAudio() {
  }
 }
 
+// ---------- 더한 기능: 걸음 지키기 · 문장장 · 레벨 테스트 · 대화 라디오 · 보너스 도전 · 오프라인 ----------
+
+// 걸음 지키기: 연속 기록이 끊기는 날을 대신 채워 준다. 처음 1개, 기념일마다 1개씩(최대 2개)
+const MILES = [3, 7, 14, 30, 50, 100, 200, 365];
+function applyFreeze() {
+ const t = TODAY(); let last = t - 1;
+ while (last > t - 400 && !active(last)) last--;
+ const gap = t - 1 - last; // 통째로 빠진 날 수 (오늘 제외)
+ if (gap <= 0 || last <= t - 400) return 0;
+ if (gap > S.freeze) return 0;
+ for (let d = last + 1; d < t; d++) S.frozen[d] = 1;
+ S.freeze -= gap; save(); return gap;
+}
+function checkMilestone() {
+ const n = streak(), m = MILES.filter(x => x <= n && !S.miles.includes(x)).pop();
+ if (!m) return null;
+ MILES.filter(x => x <= n).forEach(x => { if (!S.miles.includes(x)) S.miles.push(x); });
+ let gift = false; if (m >= 7 && S.freeze < 2) { S.freeze++; gift = true; }
+ save(); return { n: m, gift };
+}
+
+// 문장장
+let BK = { q: '', star: false };
+function bookItems() {
+ const seen = new Set(Object.keys(S.know));
+ S.done.forEach(id => { const [no, i] = id.split('-'); const u = CO.units.find(x => String(x.no) === no); const l = u && u.lessons && u.lessons[+i]; if (l) l.items.forEach(x => seen.add(x.id)); });
+ return CO.units.map(u => ({ u, items: (u.lessons || []).flatMap(l => l.items).filter(x => seen.has(x.id)) })).filter(g => g.items.length);
+}
+function book() {
+ const groups = bookItems(), q = BK.q.trim().toLowerCase();
+ const hit = x => (!BK.star || S.star[x.id]) && (!q || plain(x.t).toLowerCase().includes(q) || x.k.includes(q) || (x.r || '').includes(q));
+ const total = groups.reduce((a, g) => a + g.items.length, 0), starN = Object.keys(S.star).filter(id => ITEMS[id] && S.star[id]).length;
+ let list = '';
+ groups.forEach(g => { const its = g.items.filter(hit); if (!its.length) return;
+  list += `<h3 style="margin:18px 0 6px;font-size:16px">${g.u.no}코스 ${esc(g.u.title)} <span style="color:var(--mute);font-family:'Noto Sans KR';font-size:13px">${its.length}</span></h3><div class="list ${CO.cls}" style="margin:0">${its.map(x => `<div class="row"><button class="spk" data-t="${esc(x.t)}" style="width:38px;height:38px" aria-label="듣기">${I.spk}</button><div>${rb(x.t)}${x.r && S.set.read ? `<small style="color:var(--main)">${esc(x.r)}</small>` : ''}<small>${esc(x.k)}</small></div><button class="ghost" data-star="${x.id}" aria-pressed="${!!S.star[x.id]}" aria-label="즐겨찾기" style="width:auto;margin:0;padding:6px 10px;flex:none;font-size:18px;color:${S.star[x.id] ? 'var(--tang)' : 'var(--mute)'}">${S.star[x.id] ? '★' : '☆'}</button></div>`).join('')}</div>`; });
+ view.innerHTML = `<section class="page"><div style="display:flex;align-items:center;gap:8px"><button class="x" id="bkBack" aria-label="복습으로">${I.x}</button><h2 style="margin:0">문장장</h2></div>
+ <p>배운 ${CO.itemWord} ${total}개 · 즐겨찾기 ${starN}개</p>
+ <input id="bkQ" type="search" value="${esc(BK.q)}" placeholder="${CO.join === '' ? '일본어나 한국어로 찾기' : '영어나 한국어로 찾기'}" aria-label="문장 찾기" style="width:100%;box-sizing:border-box;padding:12px 14px;border-radius:14px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);font:16px 'Noto Sans KR',sans-serif">
+ <div class="pills" style="margin-top:10px"><button id="bkAll" aria-pressed="${!BK.star}">전체</button><button id="bkStar" aria-pressed="${BK.star}">즐겨찾기만</button></div>
+ ${starN ? `<div class="row2" style="margin-top:10px"><button class="cta" id="bkRev" style="flex:1">즐겨찾기 복습</button><button class="ghost" id="bkEar" style="flex:1;margin:0">즐겨찾기 듣기</button></div>` : ''}
+ <div id="bkList">${list || `<p class="note">${total ? '찾는 문장이 없어요.' : '레슨을 하나 마치면 배운 문장이 여기에 모여요.'}</p>`}</div></section>`;
+ view.querySelectorAll('[data-t]').forEach(b => b.onclick = () => say(b.dataset.t));
+ view.querySelectorAll('[data-star]').forEach(b => b.onclick = () => { const id = b.dataset.star; if (S.star[id]) delete S.star[id]; else S.star[id] = 1; save(); book(); });
+ $('bkBack').onclick = () => { S.tab = 'review'; render(); };
+ $('bkQ').oninput = e => { BK.q = e.target.value; const pos = e.target.selectionStart; book(); const n = $('bkQ'); n.focus(); try { n.setSelectionRange(pos, pos); } catch (er) {} };
+ $('bkAll').onclick = () => { BK.star = false; book(); };
+ $('bkStar').onclick = () => { BK.star = true; book(); };
+ $('bkRev') && ($('bkRev').onclick = () => { const ids = Object.keys(S.star).filter(id => ITEMS[id]); const qs = reviewQs(shuffle(ids).slice(0, 10)); L = { mode: 'review', title: '즐겨찾기 복습', qs, k: 0, right: 0, total: 0, t0: Date.now(), miss: new Set() }; S.tab = 'lesson'; renderQ(); });
+ $('bkEar') && ($('bkEar').onclick = () => { AU = { list: shuffle(Object.keys(S.star).filter(id => ITEMS[id] && ITEMS[id].kind !== 'kana')).map(id => ITEMS[id]), k: 0, playing: false, phase: '' }; if (!AU.list.length) { AU = null; return toast('즐겨찾기한 문장이 없어요.'); } S.tab = 'audio'; renderAudio(); });
+}
+
+// 레벨 테스트: 코스마다 몇 문제씩, 앞 코스부터 잘 맞힌 코스는 건너뛴다
+function buildPlacement() {
+ const us = CO.units.filter(unitOpen), per = Math.max(3, Math.floor(20 / us.length));
+ const allT = Object.values(ITEMS).filter(x => x.kind !== 'kana').map(x => x.t), allK = Object.values(ITEMS).filter(x => x.kind !== 'kana').map(x => x.k);
+ const qs = [];
+ us.forEach(u => {
+  const its = shuffle(u.lessons.flatMap(l => l.items)).slice(0, per).map(x => ITEMS[x.id]);
+  its.forEach((x, k) => {
+   if (x.kind === 'kana') { const ks = u.lessons.flatMap(l => l.items); qs.push(k % 2 ? { y: 'mean', id: x.id, pu: u.no, o: [x.k, ...pickOthers(ks.map(y => y.k), x.k, 3)] } : { y: 'listen', id: x.id, pu: u.no, o: [x.t, ...pickOthers(ks.map(y => y.t), x.t, 2)] }); return; }
+   qs.push([{ y: 'listen', id: x.id, pu: u.no, o: [x.t, ...pickOthers(allT, x.t, 2)] }, { y: 'order', id: x.id, pu: u.no }, { y: 'mean', id: x.id, pu: u.no, o: [x.k, ...pickOthers(allK, x.k, 3)] }, { y: 'blank', id: x.id, pu: u.no }][k % 4]);
+  });
+ });
+ return qs;
+}
+function startPlacement() { L = { mode: 'place', title: '레벨 테스트', qs: buildPlacement(), k: 0, right: 0, total: 0, t0: Date.now(), miss: new Set(), noRetry: true }; S.tab = 'lesson'; renderQ(); }
+function placeResult() {
+ const passed = [];
+ for (const u of CO.units.filter(unitOpen)) {
+  const qs = L.qs.filter(q => q.pu === u.no); if (!qs.length) continue;
+  const ok = qs.filter(q => !L.miss.has(q.id)).length;
+  if (ok / qs.length >= 0.66) passed.push(u); else break;
+ }
+ passed.forEach(u => u.lessons.forEach((l, i) => { const id = u.no + '-' + i; if (!S.done.includes(id)) S.done.push(id); l.items.forEach(x => { if (!S.know[x.id]) learn(x.id, true, false); }); }));
+ S.placed = passed.length ? 'p' + passed.length : 'p0';
+ const nl = nextLesson();
+ if (!passed.length) return '처음부터 차근차근 걸어요. 첫 레슨부터 시작할게요.';
+ return `${passed.map(u => u.no + '코스').join(', ')}는 이미 잘 알고 있어서 건너뛰었어요. ` + (nl ? `${nl.u.no}코스 ${nl.u.title}부터 걸어요. ` : '확인 퀴즈로 스탬프를 받아 보세요. ') + '건너뛴 문장도 복습에는 나와요.';
+}
+
+// 보너스 도전: 한 번도 안 틀린 레슨 뒤에 나오는 어려운 5문제
+function startBonus(u, i) {
+ const it = shuffle(u.lessons[i].items);
+ if (u.lessons[i].kind === 'kana') { const pool = Object.values(ITEMS).filter(x => x.kind === 'kana'); const qs = it.map(x => ({ y: 'listen', id: x.id, o: [x.t, ...pickOthers(pool.map(y => y.t), x.t, 3)] }));
+  L = { mode: 'bonus', u, i, title: '보너스 도전', qs, k: 0, right: 0, total: 0, t0: Date.now(), miss: new Set(), noRetry: true }; S.tab = 'lesson'; return renderQ(); }
+ const qs = CO.typing ? [{ y: 'dict', id: it[0].id }, { y: 'recall', id: it[1].id }, { y: 'dict', id: it[2].id }, { y: 'recall', id: it[3].id }, { y: 'dict', id: it[4].id }]
+  : [{ y: 'recall', id: it[0].id }, { y: 'order', id: it[1].id }, { y: 'recall', id: it[2].id }, { y: 'order', id: it[3].id }, { y: 'recall', id: it[4].id }];
+ L = { mode: 'bonus', u, i, title: '보너스 도전', qs, k: 0, right: 0, total: 0, t0: Date.now(), miss: new Set(), noRetry: true }; S.tab = 'lesson'; renderQ();
+}
+
+// 대화 라디오: 배운 상황 대화를 이어서 들려준다
+function radioList() {
+ const ls = [];
+ CO.units.forEach(u => (u.lessons || []).forEach((l, i) => { if (l.dialog && S.done.includes(u.no + '-' + i)) ls.push({ u, l }); }));
+ if (!ls.length) { const u = CO.units.find(x => (x.lessons || []).some(l => l.dialog)); if (u) ls.push({ u, l: u.lessons.find(l => l.dialog) }); }
+ const out = [];
+ ls.forEach(({ u, l }) => { out.push({ head: 1, k: `${u.no}코스 ${u.title}, ${l.title}`, sub: l.scene || '' }); l.dialog.forEach(d => out.push(d)); });
+ return out;
+}
+function startRadio() { AU = { radio: true, list: radioList(), k: 0, playing: false, phase: '', ko: false }; S.tab = 'audio'; renderRadio(); }
+function renderRadio() {
+ const a = AU, it = a.list[a.k];
+ view.innerHTML = `<div class="lhead"><button class="x" id="quit" aria-label="닫기">${I.x}</button><div><h3 style="font-size:19px">대화 라디오</h3><small style="color:var(--mute)">배운 상황 대화를 처음부터 이어서 들어요</small></div></div>
+ <section class="q" style="text-align:center"><p style="color:var(--mute);margin:10px 0">${a.k + 1} / ${a.list.length}</p>
+ ${it.head ? `<div class="big" style="justify-content:center;font-size:21px">${esc(it.k)}</div><p style="color:var(--mute)">${esc(it.sub)}</p>`
+  : `<p style="margin:0 0 4px;color:var(--mute);font-weight:700">${esc(it.w)}</p><div class="big ${CO.cls}" style="justify-content:center;font-size:21px;color:${it.me ? 'var(--main)' : 'inherit'}">${rb(it.t)}</div><p style="min-height:22px;color:var(--mute)">${a.ko ? esc(it.k) : ''}</p>`}
+ <div class="listen"><button id="prev" class="slow" aria-label="이전">이전</button><button id="play" aria-label="${a.playing ? '멈춤' : '재생'}" style="font-size:16px;font-weight:700">${a.playing ? '멈춤' : '재생'}</button><button id="nxt" class="slow" aria-label="다음">다음</button></div>
+ <div class="pills" style="justify-content:center;margin-top:14px"><button id="koT" aria-pressed="${a.ko}">해석 보기</button></div>
+ <p class="mnote">'나' 대사가 나오면 따라 말해 보세요.</p></section>`;
+ tabs.hidden = true; view.classList.add('lesson');
+ const stop = () => { try { speechSynthesis.cancel(); } catch (e) {} try { bridge?.stop?.(); } catch (e) {} };
+ $('quit').onclick = () => { AU = null; stop(); S.tab = 'review'; render(); };
+ $('koT').onclick = () => { a.ko = !a.ko; renderRadio(); };
+ $('play').onclick = () => { a.playing = !a.playing; if (a.playing) run(); else stop(); renderRadio(); };
+ $('prev').onclick = () => { a.k = Math.max(0, a.k - 1); renderRadio(); if (a.playing) run(); };
+ $('nxt').onclick = () => { a.k = (a.k + 1) % a.list.length; renderRadio(); if (a.playing) run(); };
+ function run() {
+  const my = a.k + ':' + Date.now(); a.tok = my; const still = () => AU === a && a.playing && a.tok === my;
+  const x = a.list[a.k];
+  const after = () => { if (!still()) return; setTimeout(() => { if (!still()) return; a.k = (a.k + 1) % a.list.length; renderRadio(); run(); }, x.me ? 2600 : 900); };
+  if (x.head) speakThen(x.k, 'ko-KR', 1, after); else speakThen(x.t, CO.tts, S.set.rate, after);
+ }
+}
+
+// 오프라인: 한 번 연 앱은 인터넷 없이도 열리게
+let offlineReady = false;
+try { if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').then(r => { offlineReady = true; }, () => {}); } catch (e) {}
+
 
 // ---------- 화면 전환 ----------
 function render() {
  tabs.hidden = false; view.classList.remove('lesson');
  if (S.tab === 'lesson' || S.tab === 'play') S.tab = 'home';
  if (S.tab === 'audio') S.tab = 'review';
- tabs.querySelectorAll('button').forEach(b => { b.removeAttribute('aria-current'); if (b.dataset.tab === S.tab) b.setAttribute('aria-current', 'page'); });
- ({ home, review, log, set: settings })[S.tab](); view.scrollTop = 0; save();
+ const cur = S.tab === 'book' ? 'review' : S.tab;
+ tabs.querySelectorAll('button').forEach(b => { b.removeAttribute('aria-current'); if (b.dataset.tab === cur) b.setAttribute('aria-current', 'page'); });
+ ({ home, review, log, set: settings, book })[S.tab](); view.scrollTop = 0; save();
 }
 tabs.querySelectorAll('button').forEach(b => b.onclick = () => { S.tab = b.dataset.tab; render(); });
 try { speechSynthesis.getVoices(); speechSynthesis.onvoiceschanged = () => {}; } catch (e) {}
 window.addEventListener('popstate', () => { if (L || P) { L = P = null; render(); } });
 // 안드로이드 뒤로 가기: 레슨·상황극 → 지도, 다른 탭 → 코스, 코스에서는 앱 종료
-window.__appBack = () => { if (AU) { AU = null; try { speechSynthesis.cancel(); } catch (e) {} try { bridge?.stop?.(); } catch (e) {} S.tab = 'review'; render(); return true; } if (L || P) { L = P = null; S.tab = 'home'; render(); return true; } if (S.tab !== 'home') { S.tab = 'home'; render(); return true; } return false; };
+window.__appBack = () => { if (S.tab === 'book' && !L && !AU) { S.tab = 'review'; render(); return true; } if (AU) { AU = null; try { speechSynthesis.cancel(); } catch (e) {} try { bridge?.stop?.(); } catch (e) {} S.tab = 'review'; render(); return true; } if (L || P) { L = P = null; S.tab = 'home'; render(); return true; } if (S.tab !== 'home') { S.tab = 'home'; render(); return true; } return false; };
 window.onSpeakError = () => { if (!warned) { warned = true; toast('폰에 ' + CO.langName + ' 음성 데이터가 없어요. 설정 > 텍스트 음성 변환에서 ' + CO.langName + ' 음성을 받아 주세요.'); } };
+const froze = applyFreeze();
 render();
+if (froze) setTimeout(() => toast(`걸음 지키기로 ${froze}일 빠진 날을 채웠어요. 연속 기록이 이어져요.`), 600);
 }

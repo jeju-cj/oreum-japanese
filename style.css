@@ -171,3 +171,4 @@ input[type=time]{font:inherit;font-size:16px;padding:6px 8px;border:2px solid va
 textarea{width:100%;min-height:90px;font:14px/1.4 ui-monospace,monospace;border:2px solid var(--line);border-radius:12px;background:var(--app);color:var(--ink);padding:8px}
 .row2{display:flex;gap:8px;margin-top:8px}.row2 .ghost{margin:0}
 .lockunit{opacity:.6}
+.cal span.ice{background:color-mix(in srgb,var(--main) 22%,transparent);color:var(--main);font-weight:700}
