@@ -13,4 +13,8 @@
 - `index.html` 화면 틀, `style.css` 디자인, `engine.js` 학습 엔진, `course.js` 코스 데이터
 - 소리는 브라우저 음성 합성을 쓰고, 안드로이드 앱에서는 `window.AndroidBridge.speak / listen / setAlarm` 이 있으면 그쪽을 써요
 
-웹 시험판 0.1 · 2026-12 · 제주지점 귤
+## 안드로이드 앱
+- `android/` 는 웹 주소를 여는 WebView 앱이에요. 폰 음성 읽기, 음성 인식(따라 말하기), 하루 알림을 이어 줘요.
+- `android/` 가 바뀌면 GitHub Actions 가 APK 를 만들어 릴리스 `apk-latest` 에 올려요.
+
+웹 0.2 · 앱 0.2.0 · 2026-12 · 제주지점 귤

@@ -50,7 +50,7 @@ let warned = false;
 function say(text, slow) {
  if (!S.set.sound || !text) return;
  const rate = (slow ? 0.6 : 1) * S.set.rate, t = plain(text);
- if (bridge?.speak) { try { bridge.speak(t, CO.tts, rate); } catch (e) {} return; }
+ if (bridge?.speak) { try { if (bridge.speak(t, CO.tts, rate)) return; } catch (e) {} }
  const ss = window.speechSynthesis;
  if (!ss) { if (!warned) { toast('이 브라우저에선 소리가 안 나와요. 앱(APK)에서는 폰 음성으로 읽어 줘요.'); warned = true; } return; }
  try {
@@ -84,7 +84,7 @@ const stepsOn = d => S.days[d] || 0;
 function streak() { let d = TODAY(), n = 0; if (!stepsOn(d)) d--; while (stepsOn(d) > 0) { n++; d--; } return n; }
 const goalSteps = () => S.set.goal * 20;
 function dueItems() { const t = TODAY(); return Object.keys(S.know).filter(id => ITEMS[id] && S.know[id].due <= t); }
-function addSteps(n) { const d = TODAY(); S.days[d] = stepsOn(d) + n; }
+function addSteps(n) { const d = TODAY(); S.days[d] = stepsOn(d) + n; try { bridge?.studied?.(); } catch (e) {} }
 function learn(id, ok, inReview) {
  const k = S.know[id] || { ivl: 0, due: 0, reps: 0 };
  if (ok) { k.ivl = k.ivl ? Math.max(1, Math.round(k.ivl * 2.5)) : 1; k.reps++; S.basket = S.basket.filter(x => x !== id); }
@@ -372,5 +372,8 @@ function render() {
 tabs.querySelectorAll('button').forEach(b => b.onclick = () => { S.tab = b.dataset.tab; render(); });
 try { speechSynthesis.getVoices(); speechSynthesis.onvoiceschanged = () => {}; } catch (e) {}
 window.addEventListener('popstate', () => { if (L || P) { L = P = null; render(); } });
+// 안드로이드 뒤로 가기: 레슨·상황극 → 지도, 다른 탭 → 코스, 코스에서는 앱 종료
+window.__appBack = () => { if (L || P) { L = P = null; S.tab = 'home'; render(); return true; } if (S.tab !== 'home') { S.tab = 'home'; render(); return true; } return false; };
+window.onSpeakError = () => { if (!warned) { warned = true; toast('폰에 ' + CO.langName + ' 음성 데이터가 없어요. 설정 > 텍스트 음성 변환에서 ' + CO.langName + ' 음성을 받아 주세요.'); } };
 render();
 }
